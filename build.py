@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 import urllib.request
 from datetime import datetime, timezone
 from html import escape
@@ -15,7 +16,8 @@ SPECIAL = {
     "ipl-analytics": ("dashboard", None),
     "constellation": ("frontend/dist", "frontend"),
 }
-SITE, SRC = Path("_site"), Path("_src")
+TMP = tempfile.TemporaryDirectory()  # removed when the build ends
+SITE, SRC = Path("_site"), Path(TMP.name)
 
 
 def repos():
@@ -67,18 +69,18 @@ def redirect(name, url):
 
 
 def row(r):
+    """One list entry. The script in index.html updates these by class name, so change both together."""
     name, repo = escape(r["name"]), escape(r["html_url"])
     page = f'<li><a href="/git/{name}/">Open page</a></li>' if r["has_pages"] else ""
-    about = f'<p>{escape(r["description"])}</p>' if r["description"] else ""
+    about = f'<p class="about">{escape(r["description"] or "")}</p>'
     meta = " · ".join(filter(None, [escape(r["language"] or ""), f'Updated {r["pushed_at"][:10]}']))
-    return (f'<li class="repo"><div><h2><a href="/git/{name}/">{name}</a></h2><p class="meta">{meta}</p></div>'
+    return (f'<li class="repo" data-repo="{name}"><div><h2><a href="/git/{name}/">{name}</a></h2><p class="meta">{meta}</p></div>'
             f'<div>{about}<ul class="links">{page}<li><a href="{repo}">Repository</a></li></ul></div></li>')
 
 
 def main():
-    for d in (SITE, SRC):
-        shutil.rmtree(d, ignore_errors=True)
-        d.mkdir()
+    shutil.rmtree(SITE, ignore_errors=True)
+    SITE.mkdir()
     found = sorted(repos(), key=lambda r: not r["has_pages"])  # pages first, newest first within each
     assert found, "GitHub returned no repos; keeping the version that is already live"
     for r in found:

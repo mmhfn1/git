@@ -18,7 +18,8 @@
     .repo h2 { font: 600 clamp(1.3rem, 2.2vw, 1.9rem)/1.2 var(--f-serif); overflow-wrap: anywhere; }
     .repo h2 a:hover { color: var(--terra); }
     .repo .meta { margin-top: var(--s-2); }
-    .repo div > p:not(.meta) { max-width: 66ch; margin-bottom: var(--s-3); }
+    .about { max-width: 66ch; margin-bottom: var(--s-3); }
+    .about:empty { display: none; }
     @media (max-width: 800px) { .repo { grid-template-columns: minmax(0, 1fr); } }
   </style>
 </head>
@@ -38,10 +39,46 @@
   <main class="work" id="projects">
     <div class="wrap">
       <h1 class="room-title">Projects</h1>
-      <ol>
+      <ol id="repos">
 <!-- repos -->
       </ol>
     </div>
   </main>
+  <script>
+    // The list above is from the last build. Refresh it from GitHub; if that fails, it simply stays as built.
+    (async () => {
+      const res = await fetch('https://api.github.com/users/mmhfn1/repos?per_page=100&sort=pushed')
+      if (!res.ok) return
+      const skip = ['git', 'mmhfn1.github.io']
+      const repos = (await res.json()).filter(r => r.size && !skip.includes(r.name))
+      if (!repos.length) return
+      const list = document.getElementById('repos')
+      const built = new Map([...list.children].map(li => [li.dataset.repo, li]))
+      const rows = repos.sort((a, b) => b.has_pages - a.has_pages).map(r => {
+        let li = built.get(r.name)
+        if (!li) {
+          // Newer than the last build, so /git/<repo>/ doesn't exist yet: link to where it lives now
+          li = list.firstElementChild.cloneNode(true)
+          li.dataset.repo = r.name
+          const title = li.querySelector('h2 a')
+          title.textContent = r.name
+          title.href = r.has_pages ? `/${r.name}/` : r.html_url
+          const link = (text, href) => {
+            const item = document.createElement('li'), a = document.createElement('a')
+            a.textContent = text
+            a.href = href
+            item.append(a)
+            return item
+          }
+          li.querySelector('.links').replaceChildren(
+            ...(r.has_pages ? [link('Open page', `/${r.name}/`)] : []), link('Repository', r.html_url))
+        }
+        li.querySelector('.about').textContent = r.description || ''
+        li.querySelector('.meta').textContent = [r.language, `Updated ${r.pushed_at.slice(0, 10)}`].filter(Boolean).join(' · ')
+        return li
+      })
+      list.replaceChildren(...rows)
+    })().catch(() => {})
+  </script>
 </body>
 </html>
